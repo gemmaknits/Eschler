@@ -64,6 +64,12 @@ Public Class classItemsCategory
 
             Dim sourceSets As DataTable = GetItemsCategorySet(0, userId)
             Dim sourceSubGroups As DataTable = getComboItemsSubGroup2(itemNature, 0)
+            Dim sourceCategoriesMaster As DataTable = GetItemsCat("", itemNature, 0, userId)
+            Dim sourceSubCategoriesMaster As DataTable = GetItemsSubCat("", itemNature, 0, userId)
+            Dim sourceGroupsMaster As DataTable = GetItemsGroup("", itemNature, 0, userId)
+            Dim sourceSubsMaster As DataTable = GetItemsSub("", itemNature, 0, userId)
+            Dim sourceTypesMaster As DataTable = GetItemsType("", itemNature, 0, userId)
+            Dim sourceSubs2Master As DataTable = GetItemsSub2("", itemNature, 0, userId)
             Dim sourceLookupTypes As DataTable = GetLookUpType(0, userId)
             Dim sourceLookupValues As DataTable = GetLookUpValues(0, userId)
 
@@ -78,6 +84,24 @@ Public Class classItemsCategory
                         Dim destinationSets As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_category_set", _
                                                                        New String() {"@items_category_set_id", "@logempcd"}, _
                                                                        New Object() {0, userId})
+                        Dim destinationCategoriesMaster As DataTable = GetGmkTable(conn, tran, "p_inventory_category_Combo_items_cat", _
+                                                                                   New String() {"@itcatcd", "@itnaturecd", "@items_category_set_id"}, _
+                                                                                   New Object() {"", itemNature, 0})
+                        Dim destinationSubCategoriesMaster As DataTable = GetGmkTable(conn, tran, "p_inventory_category_combo_items_subcat", _
+                                                                                       New String() {"@itsubcatcd", "@itnaturecd", "@items_category_set_id", "@logempcd"}, _
+                                                                                       New Object() {"", itemNature, 0, userId})
+                        Dim destinationGroupsMaster As DataTable = GetGmkTable(conn, tran, "p_inventory_category_combo_items_group", _
+                                                                                 New String() {"@itgroupcd", "@itnaturecd", "@items_category_set_id", "@logempcd"}, _
+                                                                                 New Object() {"", itemNature, 0, userId})
+                        Dim destinationSubsMaster As DataTable = GetGmkTable(conn, tran, "p_inventory_category_Combo_items_sub", _
+                                                                               New String() {"@itnaturecd", "@items_category_set_id"}, _
+                                                                               New Object() {itemNature, 0})
+                        Dim destinationTypesMaster As DataTable = GetGmkTable(conn, tran, "p_inventory_category_combo_items_type", _
+                                                                                New String() {"@ittypecd", "@itnaturecd", "@items_category_set_id", "@logempcd"}, _
+                                                                                New Object() {"", itemNature, 0, userId})
+                        Dim destinationSubs2Master As DataTable = GetGmkTable(conn, tran, "p_inventory_category_Combo_items_sub2", _
+                                                                                New String() {"@itsubcd2", "@itnaturecd", "@items_category_set_id"}, _
+                                                                                New Object() {"", itemNature, 0})
                         Dim destinationSubGroups As DataTable = GetGmkTable(conn, tran, "p_inventory_category_combo_items_sub_group2", _
                                                                              New String() {"@itnaturecd", "@items_category_set_id"}, _
                                                                              New Object() {itemNature, 0})
@@ -125,7 +149,28 @@ Public Class classItemsCategory
                             End If
 
                             Dim existingCategory As DataRow = FindById(destinationCategories, "items_category_set_id", destinationSetId)
-                            SaveGmkCategory(conn, tran, sourceRow, existingCategory, destinationSetId, destinationSubGroup2, itemCode, itemNature, userId)
+                            Dim categoryCodeWarning As String = ""
+                            Dim mappedCategoryCode As Object = MapCategoryCode(sourceRow, sourceCategoriesMaster, destinationCategoriesMaster, "itcatcd", "itcatdesc", "itcatcd_user", "KNIT CATEGORY", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+                            categoryCodeWarning = ""
+                            Dim mappedSubCategoryCode As Object = MapCategoryCode(sourceRow, sourceSubCategoriesMaster, destinationSubCategoriesMaster, "itsubcatcd", "itsubcatdesc", "itsubcatcd_user", "KNIT SUB", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+                            categoryCodeWarning = ""
+                            Dim mappedGroupCode As Object = MapCategoryCode(sourceRow, sourceGroupsMaster, destinationGroupsMaster, "itgroupcd", "itgroupdesc", "itgroupcd_user", "FABRIC GROUP", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+                            categoryCodeWarning = ""
+                            Dim mappedSubCode As Object = MapCategoryCode(sourceRow, sourceSubsMaster, destinationSubsMaster, "itsubcd", "itsubdesc", "itsubcd_user", "FABRIC SUB GROUP", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+                            categoryCodeWarning = ""
+                            Dim mappedTypeCode As Object = MapCategoryCode(sourceRow, sourceTypesMaster, destinationTypesMaster, "ittypecd", "ittypedesc", "ittypecd_user", "FIBRE TYPE", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+                            categoryCodeWarning = ""
+                            Dim mappedSub2Code As Object = MapCategoryCode(sourceRow, sourceSubs2Master, destinationSubs2Master, "itsubcd2", "itsubdesc2", "itsubcd2_user", "FIBRE SUB", categoryCodeWarning)
+                            If categoryCodeWarning <> "" Then result.Warnings.Add(categoryCodeWarning)
+
+                            SaveGmkCategory(conn, tran, sourceRow, existingCategory, destinationSetId, destinationSubGroup2, _
+                                            mappedCategoryCode, mappedSubCategoryCode, mappedGroupCode, mappedSubCode, mappedTypeCode, mappedSub2Code, _
+                                            itemCode, itemNature, userId)
                             If existingCategory Is Nothing Then
                                 result.CategoriesInserted += 1
                             Else
@@ -224,6 +269,8 @@ Public Class classItemsCategory
 
     Private Sub SaveGmkCategory(ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal sourceRow As DataRow, _
                                 ByVal existingRow As DataRow, ByVal destinationSetId As Long, ByVal destinationSubGroup2 As Object, _
+                                ByVal mappedCategoryCode As Object, ByVal mappedSubCategoryCode As Object, ByVal mappedGroupCode As Object, _
+                                ByVal mappedSubCode As Object, ByVal mappedTypeCode As Object, ByVal mappedSub2Code As Object, _
                                 ByVal itemCode As String, ByVal itemNature As String, ByVal userId As String)
         Dim procedureName As String = If(existingRow Is Nothing, "p_inventory_category_insert_items_category", "p_inventory_category_update_items_category")
         Using command As New SqlCommand(procedureName, conn, tran)
@@ -231,13 +278,13 @@ Public Class classItemsCategory
             command.Parameters.AddWithValue("@items_category_id", If(existingRow Is Nothing, 0, ReadLong(existingRow, "items_category_id")))
             command.Parameters.AddWithValue("@items_category_set_id", destinationSetId)
             command.Parameters.AddWithValue("@itcd", itemCode)
-            command.Parameters.AddWithValue("@itcatcd", ToDbValue(sourceRow, "itcatcd"))
-            command.Parameters.AddWithValue("@itsubcatcd", ToDbValue(sourceRow, "itsubcatcd"))
-            command.Parameters.AddWithValue("@itgroupcd", ToDbValue(sourceRow, "itgroupcd"))
-            command.Parameters.AddWithValue("@itsubcd", ToDbValue(sourceRow, "itsubcd"))
+            command.Parameters.AddWithValue("@itcatcd", mappedCategoryCode)
+            command.Parameters.AddWithValue("@itsubcatcd", mappedSubCategoryCode)
+            command.Parameters.AddWithValue("@itgroupcd", mappedGroupCode)
+            command.Parameters.AddWithValue("@itsubcd", mappedSubCode)
             command.Parameters.AddWithValue("@items_sub_group2_id", destinationSubGroup2)
-            command.Parameters.AddWithValue("@ittypecd", ToDbValue(sourceRow, "ittypecd"))
-            command.Parameters.AddWithValue("@itsubcd2", ToDbValue(sourceRow, "itsubcd2"))
+            command.Parameters.AddWithValue("@ittypecd", mappedTypeCode)
+            command.Parameters.AddWithValue("@itsubcd2", mappedSub2Code)
             command.Parameters.AddWithValue("@creation_date", If(existingRow Is Nothing, DateTime.Now, ToDbValue(existingRow, "creation_date", DateTime.Now)))
             command.Parameters.AddWithValue("@created_by", If(existingRow Is Nothing, userId, ToDbValue(existingRow, "created_by", userId)))
             command.Parameters.AddWithValue("@last_modified_date", DateTime.Now)
@@ -281,6 +328,39 @@ Public Class classItemsCategory
             If String.Equals(ReadFirstText(row, preferredColumn), text, StringComparison.OrdinalIgnoreCase) Then Return row
         Next
         Return Nothing
+    End Function
+
+    Private Function MapCategoryCode(ByVal sourceRow As DataRow, ByVal sourceMaster As DataTable, ByVal destinationMaster As DataTable, _
+                                     ByVal codeColumn As String, ByVal descriptionColumn As String, ByVal userCodeColumn As String, _
+                                     ByVal fieldLabel As String, ByRef warning As String) As Object
+        warning = ""
+        Dim sourceCode As String = ReadText(sourceRow, codeColumn)
+        If sourceCode = "" OrElse sourceCode = "0" Then Return DBNull.Value
+
+        Dim sourceMasterRow As DataRow = FindByText(sourceMaster, codeColumn, sourceCode)
+        If sourceMasterRow Is Nothing Then
+            warning = "ไม่พบ " & fieldLabel & " Code '" & sourceCode & "' ใน ESH Master; ส่งค่าเป็นว่าง"
+            Return DBNull.Value
+        End If
+
+        Dim destinationRow As DataRow = FindByText(destinationMaster, codeColumn, sourceCode)
+        If destinationRow Is Nothing Then
+            Dim sourceUserCode As String = ReadText(sourceMasterRow, userCodeColumn)
+            If sourceUserCode <> "" Then destinationRow = FindByText(destinationMaster, codeColumn, sourceUserCode)
+        End If
+        If destinationRow Is Nothing Then
+            Dim sourceDescription As String = ReadFirstText(sourceMasterRow, descriptionColumn)
+            If sourceDescription <> "" Then destinationRow = FindByText(destinationMaster, descriptionColumn, sourceDescription)
+        End If
+
+        If destinationRow Is Nothing Then
+            warning = "ไม่พบ " & fieldLabel & " '" & ReadFirstText(sourceMasterRow, descriptionColumn, codeColumn) & "' ใน GMK; ส่งค่าเป็นว่าง"
+            Return DBNull.Value
+        End If
+
+        Dim destinationCode As String = ReadText(destinationRow, codeColumn)
+        If destinationCode = "" OrElse destinationCode = "0" Then Return DBNull.Value
+        Return destinationCode
     End Function
 
     Private Function FindLookupValue(ByVal table As DataTable, ByVal lookupId As Long, ByVal lookupValue As String) As DataRow

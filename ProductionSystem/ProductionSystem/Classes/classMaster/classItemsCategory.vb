@@ -1,6 +1,7 @@
 ﻿Imports System.Data
 Imports System.Data.SqlClient
 Imports System.Text
+Imports System.Collections.Generic
 Public Class classItemsCategory
 
     Public Structure ItemsCategory_Header
@@ -34,6 +35,298 @@ Public Class classItemsCategory
         Dim lookup_value_id As Nullable(Of Int64)
         '-============================================================
     End Structure
+    Public Class ItemsCategorySyncResult
+        Public Success As Boolean = False
+        Public Message As String = ""
+        Public CategoriesInserted As Integer = 0
+        Public CategoriesUpdated As Integer = 0
+        Public PropertiesInserted As Integer = 0
+        Public PropertiesUpdated As Integer = 0
+        Public Warnings As New List(Of String)
+    End Class
+
+    Private Const GmkServer As String = "172.16.3.4"
+    Private Const GmkUserId As String = "sa"
+    Private Const GmkPassword As String = "sql@min"
+
+    ''' <summary>
+    ''' Sends the saved ESH Inventory Category and Properties for one design to GMK.
+    ''' Destination IDs are resolved from destination master data; ESH IDs are never copied.
+    ''' GMK-only rows are intentionally left untouched.
+    ''' </summary>
+    Public Function SendItemsCategoryToGMK(ByVal itemCode As String, ByVal itemNature As String, _
+                                           ByVal sourceCategories As DataTable, ByVal sourceProperties As DataTable, _
+                                           ByVal userId As String) As ItemsCategorySyncResult
+        Dim result As New ItemsCategorySyncResult()
+        Try
+            If String.IsNullOrWhiteSpace(itemCode) Then Throw New Exception("Design No. is empty")
+            If sourceCategories Is Nothing OrElse sourceCategories.Rows.Count = 0 Then Throw New Exception("ESH has no Inventory Category rows")
+
+            Dim sourceSets As DataTable = GetItemsCategorySet(0, userId)
+            Dim sourceSubGroups As DataTable = getComboItemsSubGroup2(itemNature, 0)
+            Dim sourceLookups As DataTable = GetLookUpTypeAndvalues(0, userId)
+
+            Using conn As New SqlConnection(GmkConnectionString())
+                conn.Open()
+                Using tran As SqlTransaction = conn.BeginTransaction()
+                    Try
+                        If Not GmkDesignExists(conn, tran, itemCode) Then
+                            Throw New Exception("Design No. " & itemCode & " ไม่พบใน GMK กรุณาส่ง Design Master ไป GMK ก่อน")
+                        End If
+
+                        Dim destinationSets As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_category_set", _
+                                                                       New String() {"@items_category_set_id", "@logempcd"}, _
+                                                                       New Object() {0, userId})
+                        Dim destinationSubGroups As DataTable = GetGmkTable(conn, tran, "p_inventory_category_combo_items_sub_group2", _
+                                                                             New String() {"@itnaturecd", "@items_category_set_id"}, _
+                                                                             New Object() {itemNature, 0})
+                        Dim destinationCategories As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_category", _
+                                                                               New String() {"@items_category_id", "@itcd", "@logempcd"}, _
+                                                                               New Object() {0, itemCode, userId})
+                        Dim destinationLookups As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_lookup_type_and_values", _
+                                                                            New String() {"@lookup_id", "@logempcd"}, _
+                                                                            New Object() {0, userId})
+                        Dim destinationProperties As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_properties", _
+                                                                                New String() {"@items_properties_id", "@itcd", "@logempcd"}, _
+                                                                                New Object() {0, itemCode, userId})
+
+                        For Each sourceRow As DataRow In sourceCategories.Rows
+                            Dim sourceSetId As Long = ReadLong(sourceRow, "items_category_set_id")
+                            If sourceSetId = 0 Then Throw New Exception("พบ Category row ที่ไม่มี ITEMS CATEGORY")
+
+                            Dim sourceSet As DataRow = FindById(sourceSets, "items_category_set_id", sourceSetId)
+                            If sourceSet Is Nothing Then Throw New Exception("ไม่พบชื่อ ITEMS CATEGORY ของ ID " & sourceSetId.ToString() & " ใน ESH")
+
+                            Dim setName As String = ReadText(sourceSet, "items_category_set_name")
+                            Dim destinationSet As DataRow = FindByText(destinationSets, "items_category_set_name", setName)
+                            If destinationSet Is Nothing Then Throw New Exception("ไม่พบ ITEMS CATEGORY '" & setName & "' ใน GMK")
+                            Dim destinationSetId As Long = ReadLong(destinationSet, "items_category_set_id")
+
+                            Dim destinationSubGroup2 As Object = DBNull.Value
+                            Dim sourceSubGroup2Id As Long = ReadLong(sourceRow, "items_sub_group2_id")
+                            If sourceSubGroup2Id <> 0 Then
+                                Dim sourceSubGroup2 As DataRow = FindById(sourceSubGroups, "items_sub_group2_id", sourceSubGroup2Id)
+                                If sourceSubGroup2 Is Nothing Then
+                                    result.Warnings.Add("ไม่พบชื่อ ITEM SUB GROUP 2 ของ ID " & sourceSubGroup2Id.ToString() & " ใน ESH; ส่งค่าเป็นว่าง")
+                                Else
+                                    Dim subGroupName As String = ReadFirstText(sourceSubGroup2, "items_sub_group2_desc", "items_sub_group_desc", "items_sub_group2_code")
+                                    Dim destinationSubGroup As DataRow = FindByText(destinationSubGroups, "items_sub_group2_desc", subGroupName)
+                                    If destinationSubGroup Is Nothing Then destinationSubGroup = FindByText(destinationSubGroups, "items_sub_group_desc", subGroupName)
+                                    If destinationSubGroup Is Nothing Then
+                                        result.Warnings.Add("ไม่พบ ITEM SUB GROUP 2 '" & subGroupName & "' ใน GMK; ส่งค่าเป็นว่าง")
+                                    Else
+                                        destinationSubGroup2 = ReadLong(destinationSubGroup, "items_sub_group2_id")
+                                    End If
+                                End If
+                            End If
+
+                            Dim existingCategory As DataRow = FindById(destinationCategories, "items_category_set_id", destinationSetId)
+                            SaveGmkCategory(conn, tran, sourceRow, existingCategory, destinationSetId, destinationSubGroup2, itemCode, itemNature, userId)
+                            If existingCategory Is Nothing Then
+                                result.CategoriesInserted += 1
+                            Else
+                                result.CategoriesUpdated += 1
+                            End If
+                        Next
+
+                        For Each sourceProperty As DataRow In sourceProperties.Rows
+                            Dim sourceLookupId As Long = ReadLong(sourceProperty, "lookup_id")
+                            Dim sourceValueId As Long = ReadLong(sourceProperty, "lookup_value_id")
+                            If sourceLookupId = 0 OrElse sourceValueId = 0 Then
+                                result.Warnings.Add("ข้าม Property ที่ไม่มี Lookup ID หรือ Value ID")
+                                Continue For
+                            End If
+
+                            Dim sourceLookup As DataRow = FindLookupRow(sourceProperty, sourceLookups, sourceLookupId, sourceValueId)
+                            If sourceLookup Is Nothing Then
+                                result.Warnings.Add("ไม่พบชื่อ Lookup/Value ของ Property ID " & sourceLookupId.ToString() & "/" & sourceValueId.ToString() & " ใน ESH")
+                                Continue For
+                            End If
+
+                            Dim lookupName As String = ReadFirstText(sourceProperty, "lookup_name")
+                            If lookupName = "" Then lookupName = ReadFirstText(sourceLookup, "lookup_name", "lookup_type")
+                            Dim lookupValue As String = ReadFirstText(sourceProperty, "lookup_value")
+                            If lookupValue = "" Then lookupValue = ReadFirstText(sourceLookup, "lookup_value", "value_name")
+                            Dim destinationLookup As DataRow = FindLookupByText(destinationLookups, lookupName, lookupValue)
+                            If destinationLookup Is Nothing Then
+                                result.Warnings.Add("ไม่พบ Lookup/Value '" & lookupName & " / " & lookupValue & "' ใน GMK")
+                                Continue For
+                            End If
+
+                            Dim destinationLookupId As Long = ReadLong(destinationLookup, "lookup_id")
+                            Dim destinationValueId As Long = ReadLong(destinationLookup, "lookup_value_id")
+                            Dim existingProperty As DataRow = FindProperty(destinationProperties, destinationLookupId, destinationValueId)
+                            SaveGmkProperty(conn, tran, sourceProperty, existingProperty, destinationLookupId, destinationValueId, itemCode, userId)
+                            If existingProperty Is Nothing Then
+                                result.PropertiesInserted += 1
+                            Else
+                                result.PropertiesUpdated += 1
+                            End If
+                        Next
+
+                        tran.Commit()
+                        result.Success = True
+                    Catch
+                        Try
+                            tran.Rollback()
+                        Catch
+                        End Try
+                        Throw
+                    End Try
+                End Using
+            End Using
+        Catch ex As Exception
+            result.Success = False
+            result.Message = ex.Message
+        End Try
+        Return result
+    End Function
+
+    Private Function GmkConnectionString() As String
+        Dim databaseName As String = "Gemmasoft"
+        If classConnection.database.Trim().ToLower().EndsWith("test") Then databaseName = "gemmasoftTest"
+        Return "Data Source=" & GmkServer & ";Initial Catalog=" & databaseName & ";User ID=" & GmkUserId & ";pwd=" & GmkPassword & ";Connect Timeout=15"
+    End Function
+
+    Private Function GmkDesignExists(ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal itemCode As String) As Boolean
+        Dim dt As DataTable = GetGmkTable(conn, tran, "p_design_master_new_pkg_select_master_record", _
+                                          New String() {"@p_item_id", "@p_design_no"}, New Object() {DBNull.Value, itemCode})
+        For Each row As DataRow In dt.Rows
+            If String.Equals(ReadFirstText(row, "dm_design_no"), itemCode, StringComparison.OrdinalIgnoreCase) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Function GetGmkTable(ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal procedureName As String, _
+                                 ByVal parameterNames As String(), ByVal parameterValues As Object()) As DataTable
+        Using command As New SqlCommand(procedureName, conn, tran)
+            command.CommandType = CommandType.StoredProcedure
+            For index As Integer = 0 To parameterNames.Length - 1
+                command.Parameters.AddWithValue(parameterNames(index), If(parameterValues(index) Is Nothing, DBNull.Value, parameterValues(index)))
+            Next
+            Dim table As New DataTable()
+            Using adapter As New SqlDataAdapter(command)
+                adapter.Fill(table)
+            End Using
+            Return table
+        End Using
+    End Function
+
+    Private Sub SaveGmkCategory(ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal sourceRow As DataRow, _
+                                ByVal existingRow As DataRow, ByVal destinationSetId As Long, ByVal destinationSubGroup2 As Object, _
+                                ByVal itemCode As String, ByVal itemNature As String, ByVal userId As String)
+        Dim procedureName As String = If(existingRow Is Nothing, "p_inventory_category_insert_items_category", "p_inventory_category_update_items_category")
+        Using command As New SqlCommand(procedureName, conn, tran)
+            command.CommandType = CommandType.StoredProcedure
+            command.Parameters.AddWithValue("@items_category_id", If(existingRow Is Nothing, 0, ReadLong(existingRow, "items_category_id")))
+            command.Parameters.AddWithValue("@items_category_set_id", destinationSetId)
+            command.Parameters.AddWithValue("@itcd", itemCode)
+            command.Parameters.AddWithValue("@itcatcd", ToDbValue(sourceRow, "itcatcd"))
+            command.Parameters.AddWithValue("@itsubcatcd", ToDbValue(sourceRow, "itsubcatcd"))
+            command.Parameters.AddWithValue("@itgroupcd", ToDbValue(sourceRow, "itgroupcd"))
+            command.Parameters.AddWithValue("@itsubcd", ToDbValue(sourceRow, "itsubcd"))
+            command.Parameters.AddWithValue("@items_sub_group2_id", destinationSubGroup2)
+            command.Parameters.AddWithValue("@ittypecd", ToDbValue(sourceRow, "ittypecd"))
+            command.Parameters.AddWithValue("@itsubcd2", ToDbValue(sourceRow, "itsubcd2"))
+            command.Parameters.AddWithValue("@creation_date", If(existingRow Is Nothing, DateTime.Now, ToDbValue(existingRow, "creation_date", DateTime.Now)))
+            command.Parameters.AddWithValue("@created_by", If(existingRow Is Nothing, userId, ToDbValue(existingRow, "created_by", userId)))
+            command.Parameters.AddWithValue("@last_modified_date", DateTime.Now)
+            command.Parameters.AddWithValue("@last_modified_by", userId)
+            command.Parameters.AddWithValue("@category_enabled", If(ReadFirstText(sourceRow, "category_enabled") = "", "Y", ReadFirstText(sourceRow, "category_enabled")))
+            command.Parameters.AddWithValue("@itnaturecd", If(String.IsNullOrWhiteSpace(itemNature), "FABRIC", itemNature))
+            command.Parameters.AddWithValue("@empcd", userId)
+            command.CommandTimeout = 360
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Private Sub SaveGmkProperty(ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal sourceRow As DataRow, _
+                                ByVal existingRow As DataRow, ByVal destinationLookupId As Long, ByVal destinationValueId As Long, _
+                                ByVal itemCode As String, ByVal userId As String)
+        Dim procedureName As String = If(existingRow Is Nothing, "p_inventory_category_insert_items_properties", "p_inventory_category_update_items_properties")
+        Using command As New SqlCommand(procedureName, conn, tran)
+            command.CommandType = CommandType.StoredProcedure
+            command.Parameters.AddWithValue("@items_properties_id", If(existingRow Is Nothing, 0, ReadLong(existingRow, "items_properties_id")))
+            command.Parameters.AddWithValue("@itcd", itemCode)
+            command.Parameters.AddWithValue("@lookup_id", destinationLookupId)
+            command.Parameters.AddWithValue("@lookup_value_id", destinationValueId)
+            command.Parameters.AddWithValue("@items_properties_enabled", If(ReadFirstText(sourceRow, "items_properties_enabled") = "", "Y", ReadFirstText(sourceRow, "items_properties_enabled")))
+            command.Parameters.AddWithValue("@empcd", userId)
+            command.CommandTimeout = 360
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Private Function FindById(ByVal table As DataTable, ByVal idColumn As String, ByVal id As Long) As DataRow
+        If table Is Nothing OrElse Not table.Columns.Contains(idColumn) Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If ReadLong(row, idColumn) = id Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindByText(ByVal table As DataTable, ByVal preferredColumn As String, ByVal text As String) As DataRow
+        If table Is Nothing Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If String.Equals(ReadFirstText(row, preferredColumn), text, StringComparison.OrdinalIgnoreCase) Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindLookupRow(ByVal propertyRow As DataRow, ByVal lookupTable As DataTable, ByVal lookupId As Long, ByVal valueId As Long) As DataRow
+        Dim row As DataRow = FindById(lookupTable, "lookup_value_id", valueId)
+        If row IsNot Nothing AndAlso ReadLong(row, "lookup_id") = lookupId Then Return row
+        If propertyRow.Table.Columns.Contains("lookup_name") OrElse propertyRow.Table.Columns.Contains("lookup_value") Then Return propertyRow
+        Return Nothing
+    End Function
+
+    Private Function FindLookupByText(ByVal table As DataTable, ByVal lookupName As String, ByVal lookupValue As String) As DataRow
+        If table Is Nothing Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If String.Equals(ReadFirstText(row, "lookup_name", "lookup_type"), lookupName, StringComparison.OrdinalIgnoreCase) AndAlso _
+               String.Equals(ReadFirstText(row, "lookup_value", "value_name"), lookupValue, StringComparison.OrdinalIgnoreCase) Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindProperty(ByVal table As DataTable, ByVal lookupId As Long, ByVal valueId As Long) As DataRow
+        If table Is Nothing Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If ReadLong(row, "lookup_id") = lookupId AndAlso ReadLong(row, "lookup_value_id") = valueId Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function ReadLong(ByVal row As DataRow, ByVal columnName As String) As Long
+        If row Is Nothing OrElse Not row.Table.Columns.Contains(columnName) OrElse row.IsNull(columnName) Then Return 0
+        Dim value As Long
+        If Long.TryParse(Convert.ToString(row(columnName)), value) Then Return value
+        Return 0
+    End Function
+
+    Private Function ReadText(ByVal row As DataRow, ByVal columnName As String) As String
+        If row Is Nothing OrElse Not row.Table.Columns.Contains(columnName) OrElse row.IsNull(columnName) Then Return ""
+        Return Convert.ToString(row(columnName)).Trim()
+    End Function
+
+    Private Function ReadFirstText(ByVal row As DataRow, ParamArray columnNames As String()) As String
+        For Each columnName As String In columnNames
+            If row IsNot Nothing AndAlso row.Table.Columns.Contains(columnName) Then
+                Dim value As String = ReadText(row, columnName)
+                If value <> "" Then Return value
+            End If
+        Next
+        Return ""
+    End Function
+
+    Private Function ToDbValue(ByVal row As DataRow, ByVal columnName As String, Optional ByVal fallback As Object = Nothing) As Object
+        If row Is Nothing OrElse Not row.Table.Columns.Contains(columnName) OrElse row.IsNull(columnName) Then
+            If fallback Is Nothing Then Return DBNull.Value
+            Return fallback
+        End If
+        Return row(columnName)
+    End Function
+
     Public Function GetDefaultItemsCategory(Optional ByRef Int32itemsCategoryId As Int32 = 0, Optional ByRef StrItcd As String = "", Optional ByRef logempcd As String = "") As DataTable
         Dim conn As New SqlConnection((New classConnection).connection)
         Dim comm As New SqlCommand("", conn)

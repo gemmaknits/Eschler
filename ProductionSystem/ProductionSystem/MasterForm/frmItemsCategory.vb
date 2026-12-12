@@ -78,6 +78,7 @@ Public Class frmItemsCategory
         Call BindgrdItemsProperties(dtItemsProperties) 'Sitthana test 20181223
 
         btnSave.Enabled = AllowEdit
+        btnSendGMK.Enabled = AllowEdit
 
     End Function
 
@@ -450,6 +451,67 @@ Public Class frmItemsCategory
             LoadData(0, txtItemCd.Text)
         End If
     End Sub
+
+    Private Sub btnSendGMK_Click(sender As System.Object, e As System.EventArgs) Handles btnSendGMK.Click
+        Const MessageTitle As String = "Send to GMK"
+
+        Try
+            If txtItemCd.Text.Trim() = "" Then Exit Sub
+
+            If grdItemsCategory.Focused Then grdItemsCategory.EndEdit()
+            If grdItemsProperties.Focused Then grdItemsProperties.EndEdit()
+
+            If HasPendingChanges() Then
+                MessageBox.Show("กรุณาบันทึกข้อมูล Inventory Category ใน ESH ก่อนส่งไป GMK", MessageTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Exit Sub
+            End If
+
+            If Not Validate_Design_no(txtItemCd.Text.Trim()) Then
+                MessageBox.Show("Design No. ไม่ถูกต้อง", MessageTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Exit Sub
+            End If
+
+            Dim categoryTable As DataTable = TryCast(grdItemsCategory.DataSource, DataTable)
+            Dim propertiesTable As DataTable = TryCast(grdItemsProperties.DataSource, DataTable)
+            If categoryTable Is Nothing Then categoryTable = New DataTable()
+            If propertiesTable Is Nothing Then propertiesTable = New DataTable()
+
+            Dim confirmation As String = "Design No.: " & txtItemCd.Text.Trim() & vbCrLf & _
+                                         "Inventory Category: " & categoryTable.Rows.Count.ToString() & " row(s)" & vbCrLf & _
+                                         "Item Properties: " & propertiesTable.Rows.Count.ToString() & " row(s)" & vbCrLf & vbCrLf & _
+                                         "ข้อมูลที่มีอยู่เฉพาะใน GMK จะไม่ถูกลบ" & vbCrLf & _
+                                         "ต้องการส่งข้อมูลไป GMK หรือไม่?"
+            If MessageBox.Show(confirmation, MessageTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Exit Sub
+
+            Dim service As New classItemsCategory()
+            Dim result As classItemsCategory.ItemsCategorySyncResult = service.SendItemsCategoryToGMK(txtItemCd.Text.Trim(), _
+                                                                                                       Convert.ToString(cboitemsnature.SelectedValue), _
+                                                                                                       categoryTable, propertiesTable, clsuser.UserID)
+            If result.Success Then
+                Dim successMessage As String = "ส่ง Inventory Category ไป GMK สำเร็จ" & vbCrLf & _
+                                               "Category เพิ่มใหม่: " & result.CategoriesInserted.ToString() & vbCrLf & _
+                                               "Category ปรับปรุง: " & result.CategoriesUpdated.ToString() & vbCrLf & _
+                                               "Property เพิ่มใหม่: " & result.PropertiesInserted.ToString() & vbCrLf & _
+                                               "Property ปรับปรุง: " & result.PropertiesUpdated.ToString()
+                If result.Warnings.Count > 0 Then
+                    successMessage &= vbCrLf & vbCrLf & "คำเตือน:" & vbCrLf & String.Join(vbCrLf, result.Warnings.ToArray())
+                End If
+                MessageBox.Show(successMessage, MessageTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Else
+                MessageBox.Show("ส่งข้อมูลไป GMK ไม่สำเร็จ" & vbCrLf & result.Message, MessageTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End If
+        Catch ex As Exception
+            MessageBox.Show("ส่งข้อมูลไป GMK ไม่สำเร็จ" & vbCrLf & ex.Message, MessageTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Function HasPendingChanges() As Boolean
+        Dim categoryTable As DataTable = TryCast(grdItemsCategory.DataSource, DataTable)
+        Dim propertiesTable As DataTable = TryCast(grdItemsProperties.DataSource, DataTable)
+        If categoryTable IsNot Nothing AndAlso categoryTable.GetChanges() IsNot Nothing Then Return True
+        If propertiesTable IsNot Nothing AndAlso propertiesTable.GetChanges() IsNot Nothing Then Return True
+        Return False
+    End Function
 
     Private Function SaveData() As Boolean
 

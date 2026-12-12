@@ -32,6 +32,7 @@ Partial Class frmItemsCategory
         Me.ToolStrip1 = New System.Windows.Forms.ToolStrip()
         Me.ToolStripSeparator1 = New System.Windows.Forms.ToolStripSeparator()
         Me.btnSave = New System.Windows.Forms.ToolStripButton()
+        Me.btnSendGMK = New System.Windows.Forms.ToolStripButton()
         Me.ToolStripSplitButton1 = New System.Windows.Forms.ToolStripSplitButton()
         Me.btnPrintItemCatgory1 = New System.Windows.Forms.ToolStripMenuItem()
         Me.btnPrintItemCategory2 = New System.Windows.Forms.ToolStripMenuItem()
@@ -158,7 +159,7 @@ Partial Class frmItemsCategory
         '
         'ToolStrip1
         '
-        Me.ToolStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.ToolStripSeparator1, Me.btnSave, Me.ToolStripSplitButton1, Me.ToolStripSeparator2, Me.ToolStripLabel1})
+        Me.ToolStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.ToolStripSeparator1, Me.btnSave, Me.btnSendGMK, Me.ToolStripSplitButton1, Me.ToolStripSeparator2, Me.ToolStripLabel1})
         Me.ToolStrip1.Location = New System.Drawing.Point(0, 0)
         Me.ToolStrip1.Name = "ToolStrip1"
         Me.ToolStrip1.Size = New System.Drawing.Size(1217, 25)
@@ -176,6 +177,15 @@ Partial Class frmItemsCategory
         Me.btnSave.Name = "btnSave"
         Me.btnSave.Size = New System.Drawing.Size(51, 22)
         Me.btnSave.Text = "Save"
+        '
+        'btnSendGMK
+        '
+        Me.btnSendGMK.Image = Global.ProductionSystem.My.Resources.Resources.Send_16x
+        Me.btnSendGMK.ImageTransparentColor = System.Drawing.Color.Magenta
+        Me.btnSendGMK.Name = "btnSendGMK"
+        Me.btnSendGMK.Size = New System.Drawing.Size(96, 22)
+        Me.btnSendGMK.Text = "Send to GMK"
+        Me.btnSendGMK.ToolTipText = "Send this inventory category and properties to GMK"
         '
         'ToolStripSplitButton1
         '
@@ -705,6 +715,7 @@ Partial Class frmItemsCategory
     Friend WithEvents ToolStrip1 As System.Windows.Forms.ToolStrip
     Friend WithEvents ToolStripSeparator1 As System.Windows.Forms.ToolStripSeparator
     Friend WithEvents btnSave As System.Windows.Forms.ToolStripButton
+    Friend WithEvents btnSendGMK As System.Windows.Forms.ToolStripButton
     Friend WithEvents ToolStripSeparator2 As System.Windows.Forms.ToolStripSeparator
     Friend WithEvents GroupBox1 As System.Windows.Forms.GroupBox
     Friend WithEvents Label1 As System.Windows.Forms.Label

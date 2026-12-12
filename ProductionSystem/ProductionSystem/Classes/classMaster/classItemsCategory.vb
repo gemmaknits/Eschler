@@ -64,7 +64,8 @@ Public Class classItemsCategory
 
             Dim sourceSets As DataTable = GetItemsCategorySet(0, userId)
             Dim sourceSubGroups As DataTable = getComboItemsSubGroup2(itemNature, 0)
-            Dim sourceLookups As DataTable = GetLookUpTypeAndvalues(0, userId)
+            Dim sourceLookupTypes As DataTable = GetLookUpType(0, userId)
+            Dim sourceLookupValues As DataTable = GetLookUpValues(0, userId)
 
             Using conn As New SqlConnection(GmkConnectionString())
                 conn.Open()
@@ -83,9 +84,12 @@ Public Class classItemsCategory
                         Dim destinationCategories As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_category", _
                                                                                New String() {"@items_category_id", "@itcd", "@logempcd"}, _
                                                                                New Object() {0, itemCode, userId})
-                        Dim destinationLookups As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_lookup_type_and_values", _
-                                                                            New String() {"@lookup_id", "@logempcd"}, _
-                                                                            New Object() {0, userId})
+                        Dim destinationLookupTypes As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_lookup_type", _
+                                                                                New String() {"@lookup_id", "@logempcd"}, _
+                                                                                New Object() {0, userId})
+                        Dim destinationLookupValues As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_lookup_values", _
+                                                                                 New String() {"@lookup_value_id", "@logempcd"}, _
+                                                                                 New Object() {0, userId})
                         Dim destinationProperties As DataTable = GetGmkTable(conn, tran, "p_inventory_category_select_items_properties", _
                                                                                 New String() {"@items_properties_id", "@itcd", "@logempcd"}, _
                                                                                 New Object() {0, itemCode, userId})
@@ -137,8 +141,9 @@ Public Class classItemsCategory
                                 Continue For
                             End If
 
-                            Dim sourceLookup As DataRow = FindLookupRow(sourceProperty, sourceLookups, sourceLookupId, sourceValueId)
-                            If sourceLookup Is Nothing Then
+                            Dim sourceLookup As DataRow = FindById(sourceLookupTypes, "lookup_id", sourceLookupId)
+                            Dim sourceLookupValue As DataRow = FindById(sourceLookupValues, "lookup_value_id", sourceValueId)
+                            If sourceLookup Is Nothing OrElse sourceLookupValue Is Nothing Then
                                 result.Warnings.Add("ไม่พบชื่อ Lookup/Value ของ Property ID " & sourceLookupId.ToString() & "/" & sourceValueId.ToString() & " ใน ESH")
                                 Continue For
                             End If
@@ -146,15 +151,20 @@ Public Class classItemsCategory
                             Dim lookupName As String = ReadFirstText(sourceProperty, "lookup_name")
                             If lookupName = "" Then lookupName = ReadFirstText(sourceLookup, "lookup_name", "lookup_type")
                             Dim lookupValue As String = ReadFirstText(sourceProperty, "lookup_value")
-                            If lookupValue = "" Then lookupValue = ReadFirstText(sourceLookup, "lookup_value", "value_name")
-                            Dim destinationLookup As DataRow = FindLookupByText(destinationLookups, lookupName, lookupValue)
+                            If lookupValue = "" Then lookupValue = ReadFirstText(sourceLookupValue, "lookup_value", "value_name")
+                            Dim destinationLookup As DataRow = FindByText(destinationLookupTypes, "lookup_name", lookupName)
                             If destinationLookup Is Nothing Then
-                                result.Warnings.Add("ไม่พบ Lookup/Value '" & lookupName & " / " & lookupValue & "' ใน GMK")
+                                result.Warnings.Add("ไม่พบ Lookup '" & lookupName & "' ใน GMK")
                                 Continue For
                             End If
 
                             Dim destinationLookupId As Long = ReadLong(destinationLookup, "lookup_id")
-                            Dim destinationValueId As Long = ReadLong(destinationLookup, "lookup_value_id")
+                            Dim destinationValue As DataRow = FindLookupValue(destinationLookupValues, destinationLookupId, lookupValue)
+                            If destinationValue Is Nothing Then
+                                result.Warnings.Add("ไม่พบ Lookup/Value '" & lookupName & " / " & lookupValue & "' ใน GMK")
+                                Continue For
+                            End If
+                            Dim destinationValueId As Long = ReadLong(destinationValue, "lookup_value_id")
                             Dim existingProperty As DataRow = FindProperty(destinationProperties, destinationLookupId, destinationValueId)
                             SaveGmkProperty(conn, tran, sourceProperty, existingProperty, destinationLookupId, destinationValueId, itemCode, userId)
                             If existingProperty Is Nothing Then
@@ -273,17 +283,10 @@ Public Class classItemsCategory
         Return Nothing
     End Function
 
-    Private Function FindLookupRow(ByVal propertyRow As DataRow, ByVal lookupTable As DataTable, ByVal lookupId As Long, ByVal valueId As Long) As DataRow
-        Dim row As DataRow = FindById(lookupTable, "lookup_value_id", valueId)
-        If row IsNot Nothing AndAlso ReadLong(row, "lookup_id") = lookupId Then Return row
-        If propertyRow.Table.Columns.Contains("lookup_name") OrElse propertyRow.Table.Columns.Contains("lookup_value") Then Return propertyRow
-        Return Nothing
-    End Function
-
-    Private Function FindLookupByText(ByVal table As DataTable, ByVal lookupName As String, ByVal lookupValue As String) As DataRow
+    Private Function FindLookupValue(ByVal table As DataTable, ByVal lookupId As Long, ByVal lookupValue As String) As DataRow
         If table Is Nothing Then Return Nothing
         For Each row As DataRow In table.Rows
-            If String.Equals(ReadFirstText(row, "lookup_name", "lookup_type"), lookupName, StringComparison.OrdinalIgnoreCase) AndAlso _
+            If ReadLong(row, "lookup_id") = lookupId AndAlso _
                String.Equals(ReadFirstText(row, "lookup_value", "value_name"), lookupValue, StringComparison.OrdinalIgnoreCase) Then Return row
         Next
         Return Nothing

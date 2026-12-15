@@ -48,6 +48,10 @@ Public Class classItemsCategory
     Private Const GmkServer As String = "172.16.3.4"
     Private Const GmkUserId As String = "sa"
     Private Const GmkPassword As String = "sql@min"
+    Private Const LegacyFamilyLookupType As String = "FAMILY-NAME"
+    Private Const GmkFamilyLookupType As String = "FAMILY-NAME-GMK"
+    Private Const GmkFamilyLookupName As String = "DESIGN FAMILY NAME GMK"
+    Private Const DestinationFamilyLookupType As String = "FAMILY-NAME"
 
     ''' <summary>
     ''' Sends the saved ESH Inventory Category and Properties for one design to GMK.
@@ -178,6 +182,16 @@ Public Class classItemsCategory
                             End If
                         Next
 
+                        Dim sourceGmkFamilyProperty As DataRow = FindPropertyByLookupType(sourceProperties, sourceLookupTypes, _
+                                                                                             GmkFamilyLookupType, GmkFamilyLookupName)
+                        If sourceGmkFamilyProperty Is Nothing Then
+                            result.Warnings.Add("ยังไม่ได้กำหนด Design Family Name GMK ใน ESH; จะไม่เปลี่ยนแปลง Design Family Name เดิมใน GMK")
+                        Else
+                            SyncGmkFamilyName(sourceGmkFamilyProperty, sourceLookupTypes, sourceLookupValues, _
+                                              destinationLookupTypes, destinationLookupValues, destinationProperties, _
+                                              conn, tran, itemCode, userId, result)
+                        End If
+
                         For Each sourceProperty As DataRow In sourceProperties.Rows
                             Dim sourceLookupId As Long = ReadLong(sourceProperty, "lookup_id")
                             Dim sourceValueId As Long = ReadLong(sourceProperty, "lookup_value_id")
@@ -190,6 +204,14 @@ Public Class classItemsCategory
                             Dim sourceLookupValue As DataRow = FindById(sourceLookupValues, "lookup_value_id", sourceValueId)
                             If sourceLookup Is Nothing OrElse sourceLookupValue Is Nothing Then
                                 result.Warnings.Add("ไม่พบชื่อ Lookup/Value ของ Property ID " & sourceLookupId.ToString() & "/" & sourceValueId.ToString() & " ใน ESH")
+                                Continue For
+                            End If
+
+                            Dim sourceLookupType As String = ReadText(sourceLookup, "lookup_type")
+                            Dim sourceLookupName As String = ReadFirstText(sourceLookup, "lookup_name", "lookup_type")
+                            If IsFamilyLookupType(sourceLookupType, sourceLookupName) Then
+                                ' The legacy ESH family name must never be sent to GMK.
+                                ' The GMK-specific family name was synchronized above.
                                 Continue For
                             End If
 
@@ -367,7 +389,84 @@ Public Class classItemsCategory
         If table Is Nothing Then Return Nothing
         For Each row As DataRow In table.Rows
             If ReadLong(row, "lookup_id") = lookupId AndAlso _
-               String.Equals(ReadFirstText(row, "lookup_value", "value_name"), lookupValue, StringComparison.OrdinalIgnoreCase) Then Return row
+               (String.Equals(ReadFirstText(row, "lookup_value", "value_name"), lookupValue, StringComparison.OrdinalIgnoreCase) OrElse _
+                String.Equals(ReadFirstText(row, "lookup_value_code", "value_code"), lookupValue, StringComparison.OrdinalIgnoreCase)) Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindLookupType(ByVal table As DataTable, ByVal lookupType As String, ByVal lookupName As String) As DataRow
+        If table Is Nothing Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If String.Equals(ReadText(row, "lookup_type"), lookupType, StringComparison.OrdinalIgnoreCase) OrElse _
+               String.Equals(ReadText(row, "lookup_name"), lookupName, StringComparison.OrdinalIgnoreCase) Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindPropertyByLookupType(ByVal properties As DataTable, ByVal lookupTypes As DataTable, _
+                                              ByVal lookupType As String, ByVal lookupName As String) As DataRow
+        If properties Is Nothing Then Return Nothing
+        For Each propertyRow As DataRow In properties.Rows
+            Dim lookupTypeRow As DataRow = FindById(lookupTypes, "lookup_id", ReadLong(propertyRow, "lookup_id"))
+            If lookupTypeRow IsNot Nothing AndAlso IsFamilyLookupType(ReadText(lookupTypeRow, "lookup_type"), _
+                                                                       ReadText(lookupTypeRow, "lookup_name")) AndAlso _
+               (String.Equals(ReadText(lookupTypeRow, "lookup_type"), lookupType, StringComparison.OrdinalIgnoreCase) OrElse _
+                String.Equals(ReadText(lookupTypeRow, "lookup_name"), lookupName, StringComparison.OrdinalIgnoreCase)) Then
+                Return propertyRow
+            End If
+        Next
+        Return Nothing
+    End Function
+
+    Private Function IsFamilyLookupType(ByVal lookupType As String, ByVal lookupName As String) As Boolean
+        Return String.Equals(lookupType, LegacyFamilyLookupType, StringComparison.OrdinalIgnoreCase) OrElse _
+               String.Equals(lookupType, GmkFamilyLookupType, StringComparison.OrdinalIgnoreCase) OrElse _
+               String.Equals(lookupName, "DESIGN FAMILY NAME", StringComparison.OrdinalIgnoreCase) OrElse _
+               String.Equals(lookupName, GmkFamilyLookupName, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Sub SyncGmkFamilyName(ByVal sourceProperty As DataRow, ByVal sourceLookupTypes As DataTable, _
+                                  ByVal sourceLookupValues As DataTable, ByVal destinationLookupTypes As DataTable, _
+                                  ByVal destinationLookupValues As DataTable, ByVal destinationProperties As DataTable, _
+                                  ByVal conn As SqlConnection, ByVal tran As SqlTransaction, ByVal itemCode As String, _
+                                  ByVal userId As String, ByVal result As ItemsCategorySyncResult)
+        Dim sourceLookupId As Long = ReadLong(sourceProperty, "lookup_id")
+        Dim sourceValueId As Long = ReadLong(sourceProperty, "lookup_value_id")
+        Dim sourceLookupValue As DataRow = FindById(sourceLookupValues, "lookup_value_id", sourceValueId)
+        If sourceLookupId = 0 OrElse sourceValueId = 0 OrElse sourceLookupValue Is Nothing Then
+            result.Warnings.Add("Design Family Name GMK ยังไม่มีค่าใน ESH; จะไม่เปลี่ยนแปลง Design Family Name เดิมใน GMK")
+            Return
+        End If
+
+        Dim destinationLookup As DataRow = FindLookupType(destinationLookupTypes, DestinationFamilyLookupType, "DESIGN FAMILY NAME")
+        If destinationLookup Is Nothing Then
+            result.Warnings.Add("ไม่พบ Lookup 'DESIGN FAMILY NAME' ใน GMK; จะไม่เปลี่ยนแปลงค่าเดิม")
+            Return
+        End If
+
+        Dim destinationLookupId As Long = ReadLong(destinationLookup, "lookup_id")
+        Dim sourceLookupValueText As String = ReadFirstText(sourceLookupValue, "lookup_value", "value_name", "lookup_value_code", "value_code")
+        Dim destinationValue As DataRow = FindLookupValue(destinationLookupValues, destinationLookupId, sourceLookupValueText)
+        If destinationValue Is Nothing Then
+            result.Warnings.Add("ไม่พบ Design Family Name GMK ค่า '" & sourceLookupValueText & "' ใน GMK; จะไม่เปลี่ยนแปลงค่าเดิม")
+            Return
+        End If
+
+        Dim destinationValueId As Long = ReadLong(destinationValue, "lookup_value_id")
+        Dim existingProperty As DataRow = FindFirstProperty(destinationProperties, destinationLookupId)
+        SaveGmkProperty(conn, tran, sourceProperty, existingProperty, destinationLookupId, destinationValueId, itemCode, userId)
+        If existingProperty Is Nothing Then
+            result.PropertiesInserted += 1
+        Else
+            result.PropertiesUpdated += 1
+        End If
+    End Sub
+
+    Private Function FindFirstProperty(ByVal table As DataTable, ByVal lookupId As Long) As DataRow
+        If table Is Nothing Then Return Nothing
+        For Each row As DataRow In table.Rows
+            If ReadLong(row, "lookup_id") = lookupId Then Return row
         Next
         Return Nothing
     End Function

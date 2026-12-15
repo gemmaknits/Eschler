@@ -28,20 +28,28 @@ BEGIN
     SET @lookup_id = CONVERT(bigint, SCOPE_IDENTITY());
 END;
 
+UPDATE dbo.lookup_values
+SET lookup_value = N'BAND',
+    lookup_value_short_code = 'BAND',
+    active = 1
+WHERE lookup_id = @lookup_id
+  AND RTRIM(lookup_value_code) = 'BAND'
+  AND RTRIM(lookup_value) = 'Band';
+
 IF NOT EXISTS
 (
     SELECT 1
     FROM dbo.lookup_values
     WHERE lookup_id = @lookup_id
-      AND (RTRIM(lookup_value_code) = 'BAND'
-           OR RTRIM(lookup_value) = 'Band')
+      AND RTRIM(lookup_value_code) = 'BAND'
+      AND RTRIM(lookup_value) = 'BAND'
 )
 BEGIN
     INSERT INTO dbo.lookup_values
         (lookup_id, lookup_value_code, lookup_value, lookup_value_short_code,
          parent_lookup_value_id, active, SortOrder)
     VALUES
-        (@lookup_id, N'BAND', N'Band', 'BAND', NULL, 1, 0);
+        (@lookup_id, N'BAND', N'BAND', 'BAND', NULL, 1, 0);
 END;
 
 COMMIT TRANSACTION;

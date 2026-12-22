@@ -370,6 +370,9 @@ Public Class frmDesignNew
         cboSpecStatus.DataSource = (New classMaster).comboSpecStatus
         cboSpecStatus.ValueMember = "spec_status"
         cboSpecStatus.DisplayMember = "spec_status"
+        'Spec Status is changed only through the Change Status dialog.
+        cboSpecStatus.Enabled = False
+        cboSpecStatus.TabStop = False
 
     End Sub
 

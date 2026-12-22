@@ -21,8 +21,8 @@ Partial Class frmDesignNew
     Private Sub InitializeComponent()
         Me.components = New System.ComponentModel.Container()
         Dim resources As System.ComponentModel.ComponentResourceManager = New System.ComponentModel.ComponentResourceManager(GetType(frmDesignNew))
-        Dim DataGridViewCellStyle1 As System.Windows.Forms.DataGridViewCellStyle = New System.Windows.Forms.DataGridViewCellStyle()
-        Dim DataGridViewCellStyle2 As System.Windows.Forms.DataGridViewCellStyle = New System.Windows.Forms.DataGridViewCellStyle()
+        Dim DataGridViewCellStyle3 As System.Windows.Forms.DataGridViewCellStyle = New System.Windows.Forms.DataGridViewCellStyle()
+        Dim DataGridViewCellStyle4 As System.Windows.Forms.DataGridViewCellStyle = New System.Windows.Forms.DataGridViewCellStyle()
         Me.ToolStrip1 = New System.Windows.Forms.ToolStrip()
         Me.btnNew = New System.Windows.Forms.ToolStripButton()
         Me.btnSave = New System.Windows.Forms.ToolStripButton()
@@ -1580,8 +1580,8 @@ Partial Class frmDesignNew
         'LineRunNo
         '
         Me.LineRunNo.DataPropertyName = "RunNo"
-        DataGridViewCellStyle1.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter
-        Me.LineRunNo.DefaultCellStyle = DataGridViewCellStyle1
+        DataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter
+        Me.LineRunNo.DefaultCellStyle = DataGridViewCellStyle3
         Me.LineRunNo.HeaderText = "No."
         Me.LineRunNo.Name = "LineRunNo"
         Me.LineRunNo.Width = 50
@@ -1634,8 +1634,8 @@ Partial Class frmDesignNew
         'RunNO
         '
         Me.RunNO.DataPropertyName = "RunNO"
-        DataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter
-        Me.RunNO.DefaultCellStyle = DataGridViewCellStyle2
+        DataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter
+        Me.RunNO.DefaultCellStyle = DataGridViewCellStyle4
         Me.RunNO.HeaderText = "No."
         Me.RunNO.Name = "RunNO"
         Me.RunNO.Width = 50
@@ -3219,6 +3219,7 @@ Partial Class frmDesignNew
         '
         'cboSpecStatus
         '
+        Me.cboSpecStatus.DropDownStyle = System.Windows.Forms.ComboBoxStyle.Simple
         Me.cboSpecStatus.Enabled = False
         Me.cboSpecStatus.FormattingEnabled = True
         Me.cboSpecStatus.Location = New System.Drawing.Point(979, 39)

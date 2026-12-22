@@ -3121,7 +3121,7 @@ Partial Class frmDesignNew
         Me.btnChangeStatus.TabIndex = 130
         Me.btnChangeStatus.Text = "Change Status"
         Me.btnChangeStatus.UseVisualStyleBackColor = True
-        Me.btnChangeStatus.Visible = False
+        Me.btnChangeStatus.Visible = True
         '
         'txtSpecVersion
         '

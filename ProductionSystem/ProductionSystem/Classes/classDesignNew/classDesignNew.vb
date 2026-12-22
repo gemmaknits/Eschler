@@ -205,7 +205,8 @@ Public Class classDesignNew
     '                          codes 15, 16, 41, 22-M and codes that GMK does not have are not sent
     '                          (GMK keeps its own value, new design = 0) and the user is warned
     '   - Fabric type        : ids that GMK does not have (e.g. INNER) are not sent (GMK keeps its own value, new design = NULL)
-    '   - Spec status/version/approval : not sent (GMK decides by itself)
+    '   - Spec status/approval         : sent by the Send to GMK button
+    '   - Spec version                 : not sent (GMK decides by itself)
     '   - Roll handling / width type / repeat free length : GMK only fields, never sent from Eschler
     ' Mode (returned by the procedure P_DESIGN_MASTER_NEW_PKG_sync_get_mode in the Eschler database, no app.config needed):
     '   Off             : sync disabled (also used when the mode cannot be read)
@@ -231,8 +232,8 @@ Public Class classDesignNew
     Private Shared ReadOnly AmbiguousFinCodes As String() = New String() {"15", "16", "41", "22-M"}
     'Fields owned by GMK only: never taken from Eschler (update = keep GMK value, insert = SP default)
     Private Shared ReadOnly GmkOwnedParams As String() = New String() {"ds_machine_group_id", "ds_width_type", "ds_rpt_free_length_cm", "roll_handling_id"}
-    'Spec status is decided at GMK, so it is not sent
-    Private Shared ReadOnly NotSentParams As String() = New String() {"dm_spec_status", "dm_spec_version", "dm_spec_approved_date", "dm_spec_approved_by"}
+    'Spec version remains owned by GMK. Status and approval fields are sent by the explicit Send to GMK flow.
+    Private Shared ReadOnly NotSentParams As String() = New String() {"dm_spec_version"}
 
     'GMK server (same style as the other connection classes in this project)
     Private Const GmkServer As String = "172.16.3.4"
@@ -522,6 +523,9 @@ Public Class classDesignNew
             Case "dm_mtl_inventory_types_id" : Return "Inventory type"
             Case "dm_fabric_type_id" : Return "Fabric type"
             Case "dm_design_gauge" : Return "Design gauge"
+            Case "dm_spec_status" : Return "Spec status"
+            Case "dm_spec_approved_by" : Return "Spec approved by"
+            Case "dm_spec_approved_date" : Return "Spec approved date"
             Case "ds_fwth" : Return "Width - full"
             Case "ds_usewth" : Return "Width - useable"
             Case "ds_edge_cut_wth" : Return "Edge cut width"
@@ -605,6 +609,13 @@ Public Class classDesignNew
             ElseIf lkey = "dm_fabric_type_id" Then
                 p.Value = MapFabricType(conn, tran, row("dm_fabric_type_id"), existing, res)
 
+            ElseIf lkey = "dm_spec_status" Then
+                p.Value = MapSpecStatus(row("dm_spec_status"), res)
+
+            ElseIf lkey = "esh_sync_spec_status" Then
+                'This flag is used only by ESH Send to GMK. Normal GMK saves keep their existing status rules.
+                p.Value = True
+
             ElseIf Array.IndexOf(NotSentParams, lkey) >= 0 Then
                 remove.Add(p)
 
@@ -636,6 +647,15 @@ Public Class classDesignNew
             comm.Parameters.Remove(p)
         Next
         Return comm
+    End Function
+
+    'ESH uses DRAFT while GMK stores the same working state as DEVL.
+    Private Function MapSpecStatus(ByVal eschlerStatus As Object, ByVal res As SyncResult) As Object
+        If eschlerStatus Is Nothing OrElse IsDBNull(eschlerStatus) Then Return DBNull.Value
+
+        Dim status As String = eschlerStatus.ToString().Trim().ToUpperInvariant()
+        If status = "DRAFT" Then Return "DEVL"
+        Return status
     End Function
 
     '------------------------------------------------------------------

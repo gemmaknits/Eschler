@@ -69,6 +69,7 @@ Public Class frmDesignNew
     Dim DesignNo As String
 
     Dim objMaster As New classMaster
+    Dim objDesignStatusPermission As New classDesignStatusPermission
     Dim oDesignNew As New classDesignNew   'data work of this form (read/save Design Master)
     Dim drv As DataRowView
     Dim CalculateMeasurements As Boolean
@@ -169,6 +170,35 @@ Public Class frmDesignNew
         End If
     End Sub
 
+    Private Sub btnChangeStatus_Click(sender As Object, e As EventArgs) Handles btnChangeStatus.Click
+        If Not HasDesignStatusPermission() Then
+            MessageBox.Show("คุณไม่มีสิทธิ์เปลี่ยน Spec Status", "Change Status", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+
+        If txtDesignNo.Text.Trim = "" Then
+            MessageBox.Show("กรุณาเลือก Design ก่อนเปลี่ยนสถานะ", "Change Status", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+
+        If ItemID <= 0 Then
+            MessageBox.Show("กรุณาบันทึก Design Master ก่อนเปลี่ยนสถานะ", "Change Status", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+
+        Dim frm As New frmDesignNewChangeSpecStatus
+        frm.UserInfo = clsUser
+        frm.item_id = ItemID
+        frm.DesignNo = txtDesignNo.Text.Trim
+        frm.ArticleName = txtRefDesNo.Text.Trim
+        frm.CurrentSpecStatus = cboSpecStatus.Text.Trim
+        frm.CurrentSpecVersion = txtSpecVersion.Text.Trim
+
+        If frm.ShowDialog(Me) = DialogResult.OK Then
+            cboSpecStatus.SelectedValue = frm.CurrentSpecStatus
+        End If
+    End Sub
+
     Private Sub frmDesign_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
         AddHandler bsBOMHeader.PositionChanged, New EventHandler(AddressOf bsBomHeader_PositionChanged)
         InitControl()
@@ -183,6 +213,7 @@ Public Class frmDesignNew
         btnSave.Enabled = AllowEdit
         btnPrint.Enabled = AllowPrint
         btnSendGMK.Enabled = btnSave.Enabled
+        btnChangeStatus.Enabled = HasDesignStatusPermission()
         AddHandler bsDesignMaster.CurrentChanged, AddressOf UpdateDeleteDesignButton
         AddHandler bsDesignMaster.ListChanged, AddressOf UpdateDeleteDesignButton
         UpdateDeleteDesignButton(Nothing, EventArgs.Empty)
@@ -192,6 +223,14 @@ Public Class frmDesignNew
             LoadData("", _pDesignNo)
         End If 'Sitthana 20201014
     End Sub
+
+    Private Function HasDesignStatusPermission() As Boolean
+        Try
+            Return objDesignStatusPermission.CanChangeStatus(UserInfo.UserID)
+        Catch
+            Return False
+        End Try
+    End Function
 
     Private Sub SetControlValue(ByVal Obj As Control)
         If TypeOf Obj Is TextBox Then

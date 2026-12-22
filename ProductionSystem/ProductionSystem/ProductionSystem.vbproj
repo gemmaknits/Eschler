@@ -204,6 +204,7 @@
     <Compile Include="Classes\classLogin\classLogin.vb" />
     <Compile Include="Classes\classLookup\classLookup.vb" />
     <Compile Include="Classes\classMaster\classItemsCategory.vb" />
+    <Compile Include="Classes\classMaster\classDesignStatusPermission.vb" />
     <Compile Include="Classes\classMaster\classMaster.vb" />
     <Compile Include="Classes\classMaster\classMasterUpdate.vb" />
     <Compile Include="Classes\classDesignNew\classDesignNew.vb" />
@@ -353,6 +354,12 @@
       <DependentUpon>frmDesignNew.vb</DependentUpon>
     </Compile>
     <Compile Include="MasterForm\frmDesignNew.vb">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="MasterForm\frmDesignNewChangeSpecStatus.Designer.vb">
+      <DependentUpon>frmDesignNewChangeSpecStatus.vb</DependentUpon>
+    </Compile>
+    <Compile Include="MasterForm\frmDesignNewChangeSpecStatus.vb">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="MasterForm\frmItemsCategory.designer.vb">

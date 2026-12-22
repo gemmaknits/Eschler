@@ -707,7 +707,7 @@ Public Class classMaster
         Dim response As IRestResponse = client.Execute(request)
         If (response.StatusCode.Equals(HttpStatusCode.OK)) Then
             Console.WriteLine(response.Content)
-            ExchangeRate = response.Content.ToString.Substring(InStr(response.Content.ToString, "buying_sight") + 14, 8) 'Add By Neung 20151028 buying_sight ¤×Ó µÓáË¹è§ + 14 ¹Ñº¨Ò¡ b áÅÐ 10 ¤×Í¢éÍÁÙÅ
+            ExchangeRate = response.Content.ToString.Substring(InStr(response.Content.ToString, "buying_sight") + 14, 8) 'Add By Neung 20151028 buying_sight ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ë¹ï¿½ + 14 ï¿½Ñºï¿½Ò¡ b ï¿½ï¿½ï¿½ 10 ï¿½ï¿½Í¢ï¿½ï¿½ï¿½ï¿½ï¿½
         End If
 
         '=========================================== Get Data From BOT Last Update If Exchange Rete still equals zero =======================================
@@ -1403,6 +1403,61 @@ Public Class classMaster
         da.Fill(dt)
         conn.Close()  'Sitthana 20190325
         Return dt
+    End Function
+    Public Function updateDmSpecStatus(ByVal pItemId As Integer, ByVal pDrno As String, ByVal pSpecStatus As String, _
+                                       ByVal pSpecApprovedDate As String, ByVal pLogEmpCd As String, _
+                                       ByRef errmsg As String) As Boolean
+        Using conn As New SqlConnection((New classConnection).connection)
+            conn.Open()
+            Using tran As SqlTransaction = conn.BeginTransaction()
+                Using comm As New SqlCommand("P_MASTER_PKG_update_dm_spec_status", conn, tran)
+                    comm.CommandType = CommandType.StoredProcedure
+                    comm.Parameters.AddWithValue("@p_item_id", pItemId)
+                    comm.Parameters.AddWithValue("@p_dr_no", If(pDrno, String.Empty))
+                    comm.Parameters.AddWithValue("@p_spec_status", pSpecStatus)
+                    comm.Parameters.AddWithValue("@p_spec_approved_date", pSpecApprovedDate)
+                    comm.Parameters.AddWithValue("@p_logempcd", pLogEmpCd)
+                    Try
+                        comm.ExecuteNonQuery()
+                        tran.Commit()
+                        Return True
+                    Catch ex As Exception
+                        errmsg = ex.Message
+                        Try
+                            tran.Rollback()
+                        Catch
+                        End Try
+                        Return False
+                    End Try
+                End Using
+            End Using
+        End Using
+    End Function
+
+    Public Function sentDesignStatusMail(ByVal pDesignNo As String, ByVal pDrNo As String, ByVal pSpecStatus As String, _
+                                         ByVal pVersion As Integer, ByVal pRevisedDetails As String, _
+                                         ByVal pSender As String, ByVal pMailType As String, _
+                                         ByRef errmsg As String) As Boolean
+        Using conn As New SqlConnection((New classConnection).connection)
+            conn.Open()
+            Using comm As New SqlCommand("P_ALERT_PKG_sent_design_status_mail", conn)
+                comm.CommandType = CommandType.StoredProcedure
+                comm.Parameters.AddWithValue("@p_design_no", pDesignNo)
+                comm.Parameters.AddWithValue("@p_dr_no", If(pDrNo, String.Empty))
+                comm.Parameters.AddWithValue("@p_spec_status", pSpecStatus)
+                comm.Parameters.AddWithValue("@p_version", pVersion)
+                comm.Parameters.AddWithValue("@p_revised_details", If(pRevisedDetails, String.Empty))
+                comm.Parameters.AddWithValue("@p_sender", pSender)
+                comm.Parameters.AddWithValue("@p_mail_type", pMailType)
+                Try
+                    comm.ExecuteNonQuery()
+                    Return True
+                Catch ex As Exception
+                    errmsg = ex.Message
+                    Return False
+                End Try
+            End Using
+        End Using
     End Function
     Public Function GetdefaultWarehouseID(ByVal strUSerID As String) As Nullable(Of Int64)
         Dim conn As New SqlConnection((New classConnection).connection)
